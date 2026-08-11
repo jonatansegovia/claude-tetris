@@ -29,6 +29,9 @@ const PIECES = [
 ];
 
 const LINE_SCORES = [0, 100, 300, 500, 800];
+const TSPIN_SCORES = [400, 800, 1200, 1600];
+const PERFECT_CLEAR_BONUS = 2000;
+const B2B_MULTIPLIER = 1.5;
 
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
@@ -45,7 +48,7 @@ const themeToggleBtn = document.getElementById('theme-toggle-btn');
 
 const GRID_COLORS = { dark: '#22222e', light: '#d8d8e4' };
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme, comboCount, b2bActive, audioCtx;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -54,7 +57,7 @@ function createBoard() {
 function randomPiece() {
   const type = Math.floor(Math.random() * (PIECES.length - 1)) + 1;
   const shape = PIECES[type].map(row => [...row]);
-  return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0 };
+  return { type, shape, x: Math.floor(COLS / 2) - Math.floor(shape[0].length / 2), y: 0, lastRotation: false };
 }
 
 function collide(shape, ox, oy) {
@@ -86,6 +89,7 @@ function tryRotate() {
     if (!collide(rotated, current.x + kick, current.y)) {
       current.shape = rotated;
       current.x += kick;
+      current.lastRotation = true;
       return;
     }
   }
@@ -98,7 +102,7 @@ function merge() {
         board[current.y + r][current.x + c] = current.shape[r][c];
 }
 
-function clearLines() {
+function clearLines(tspin) {
   let cleared = 0;
   for (let r = ROWS - 1; r >= 0; r--) {
     if (board[r].every(v => v !== 0)) {
@@ -108,13 +112,54 @@ function clearLines() {
       r++;
     }
   }
-  if (cleared) {
+  let gain = 0;
+  if (cleared > 0) {
+    comboCount++;
     lines += cleared;
-    score += (LINE_SCORES[cleared] || 0) * level;
+    gain = (tspin ? TSPIN_SCORES[cleared] : LINE_SCORES[cleared]) * level;
+    let isB2B = false;
+    if (cleared === 4) {
+      if (b2bActive) {
+        gain *= B2B_MULTIPLIER;
+        isB2B = true;
+      }
+      b2bActive = true;
+    } else {
+      b2bActive = false;
+    }
+    gain *= comboCount;
+    score += gain;
+    const perfectClear = board.every(row => row.every(v => v === 0));
+    if (perfectClear) {
+      score += PERFECT_CLEAR_BONUS * level;
+      triggerFeedback({ cleared, tspin, comboCount, b2b: false, perfectClear: true });
+    } else {
+      triggerFeedback({ cleared, tspin, comboCount, b2b: isB2B, perfectClear: false });
+    }
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
     updateHUD();
+  } else {
+    comboCount = 0;
+    if (tspin) {
+      gain = TSPIN_SCORES[0] * level;
+      score += gain;
+      triggerFeedback({ cleared: 0, tspin: true, comboCount: 0, b2b: false, perfectClear: false });
+      updateHUD();
+    }
   }
+}
+
+function isTSpin() {
+  if (current.type !== 3 || !current.lastRotation) return false;
+  const cx = current.x + 1, cy = current.y + 1;
+  const corners = [[cx - 1, cy - 1], [cx + 1, cy - 1], [cx - 1, cy + 1], [cx + 1, cy + 1]];
+  let blocked = 0;
+  for (const [x, y] of corners) {
+    if (x < 0 || x >= COLS || y >= ROWS) blocked++;
+    else if (y >= 0 && board[y][x]) blocked++;
+  }
+  return blocked >= 3;
 }
 
 function ghostY() {
@@ -141,8 +186,9 @@ function softDrop() {
 }
 
 function lockPiece() {
+  const tspin = isTSpin();
   merge();
-  clearLines();
+  clearLines(tspin);
   spawn();
 }
 
@@ -231,6 +277,79 @@ function endGame() {
   overlay.classList.remove('hidden');
 }
 
+function initAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playTone(freq, duration, type = 'sine') {
+  initAudioCtx();
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.type = type;
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.1, now);
+  gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function showComboPopup(text) {
+  const popup = document.getElementById('combo-popup');
+  popup.textContent = text;
+  popup.classList.remove('hidden');
+  popup.classList.add('show');
+  setTimeout(() => {
+    popup.classList.remove('show');
+    popup.classList.add('hidden');
+  }, 600);
+}
+
+function shakeBoard() {
+  const board = document.getElementById('board');
+  board.classList.add('shake');
+  setTimeout(() => board.classList.remove('shake'), 300);
+}
+
+function triggerFeedback({ cleared, tspin, comboCount, b2b, perfectClear }) {
+  if (perfectClear) {
+    showComboPopup('PERFECT CLEAR!');
+    shakeBoard();
+    playTone(523.25, 0.1);
+    playTone(659.25, 0.1);
+    playTone(783.99, 0.15);
+  } else if (b2b && cleared === 4) {
+    showComboPopup('B2B TETRIS!');
+    shakeBoard();
+    playTone(220, 0.15);
+  } else if (cleared === 4 && !b2b) {
+    showComboPopup('TETRIS!');
+    shakeBoard();
+    playTone(220, 0.1);
+  } else if (tspin && cleared > 0) {
+    showComboPopup(`T-SPIN x${comboCount}`);
+    shakeBoard();
+    playTone(392, 0.1);
+    playTone(330, 0.1);
+  } else if (tspin && cleared === 0) {
+    showComboPopup('T-SPIN!');
+    playTone(392, 0.08);
+  } else if (comboCount >= 2) {
+    const notes = [261.63, 293.66, 329.63, 349.23, 392, 440];
+    const freq = notes[Math.min(comboCount - 2, notes.length - 1)];
+    showComboPopup(`COMBO x${comboCount}`);
+    playTone(freq, 0.08);
+  } else if (cleared > 0) {
+    const lineTexts = ['', 'SINGLE', 'DOUBLE', 'TRIPLE'];
+    showComboPopup(lineTexts[cleared] || '');
+    playTone(440, 0.05);
+  }
+}
+
 function setTheme(newTheme) {
   theme = newTheme;
   document.body.dataset.theme = theme;
@@ -284,6 +403,8 @@ function init() {
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
+  comboCount = 0;
+  b2bActive = false;
   next = randomPiece();
   spawn();
   updateHUD();
@@ -293,14 +414,21 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  initAudioCtx();
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
     case 'ArrowLeft':
-      if (!collide(current.shape, current.x - 1, current.y)) current.x--;
+      if (!collide(current.shape, current.x - 1, current.y)) {
+        current.x--;
+        current.lastRotation = false;
+      }
       break;
     case 'ArrowRight':
-      if (!collide(current.shape, current.x + 1, current.y)) current.x++;
+      if (!collide(current.shape, current.x + 1, current.y)) {
+        current.x++;
+        current.lastRotation = false;
+      }
       break;
     case 'ArrowDown':
       softDrop();
