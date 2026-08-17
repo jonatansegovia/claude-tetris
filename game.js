@@ -481,7 +481,6 @@ function endGame() {
   nameSubmitBtn.onclick = submitName;
   nameInput.onkeydown = (e) => {
     if (e.key === 'Enter') submitName();
-    };
   };
 
   overlay.classList.remove('hidden');
@@ -652,14 +651,15 @@ function toggleTheme() {
 function togglePause() {
   if (gameOver) return;
   paused = !paused;
-  if (!paused) {
-    lastTime = performance.now();
-    loop(lastTime);
-  } else {
+  if (paused) {
     cancelAnimationFrame(animId);
     overlayTitle.textContent = 'PAUSA';
     overlayScore.textContent = '';
     overlay.classList.remove('hidden');
+  } else {
+    lastTime = performance.now();
+    overlay.classList.add('hidden');
+    animId = requestAnimationFrame(loop);
   }
 }
 
