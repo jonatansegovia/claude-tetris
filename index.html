@@ -49,6 +49,21 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
+
+        <div id="name-input-div" class="name-input-div hidden">
+          <input id="name-input" type="text" placeholder="Tu nombre" maxlength="20" class="name-input">
+          <button id="name-submit-btn" class="name-submit-btn">Guardar</button>
+        </div>
+
+        <div id="records-container" class="records-container">
+          <h3 class="records-title">🏆 Top 5 Records</h3>
+          <ul id="records-list" class="records-list"></ul>
+          <div class="records-footer">
+            <span id="record-count" class="record-count">0 registros</span>
+            <button id="reset-records-btn" class="reset-records-btn" onclick="resetRecords()">🗑️ Limpiar</button>
+          </div>
+        </div>
+
         <button id="restart-btn">Reiniciar</button>
       </div>
     </div>

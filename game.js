@@ -45,7 +45,7 @@ const themeToggleBtn = document.getElementById('theme-toggle-btn');
 
 const GRID_COLORS = { dark: '#22222e', light: '#d8d8e4' };
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme;
+let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId, theme, bestCombo, maxLines;
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -223,11 +223,114 @@ function drawNext() {
       drawBlock(nextCtx, offX + c, offY + r, shape[r][c], NB);
 }
 
+function getRecords() {
+  const stored = localStorage.getItem('tetrisRecords');
+  return stored ? JSON.parse(stored) : [];
+}
+
+function saveRecords(records) {
+  localStorage.setItem('tetrisRecords', JSON.stringify(records));
+}
+
+function addRecord(name, score, lines, combo) {
+  const records = getRecords();
+  const timestamp = new Date();
+  records.push({
+    name,
+    score,
+    lines,
+    combo,
+    date: timestamp.toLocaleDateString('es-ES'),
+    time: timestamp.toLocaleTimeString('es-ES')
+  });
+  records.sort((a, b) => b.score - a.score);
+  saveRecords(records);
+}
+
+function isTopScore(score) {
+  const records = getRecords();
+  if (records.length < 5) return true;
+  return score > records[records.length - 1].score;
+}
+
+function resetRecords() {
+  if (confirm('¿Estás seguro de que quieres borrar todos los records?')) {
+    localStorage.removeItem('tetrisRecords');
+    displayRecords();
+  }
+}
+
+function displayRecords() {
+  const allRecords = getRecords();
+  const recordsList = document.getElementById('records-list');
+  const recordCount = document.getElementById('record-count');
+
+  if (!recordsList) {
+    console.warn('No se encontró records-list');
+    return;
+  }
+
+  recordsList.innerHTML = '';
+  if (recordCount) {
+    const countText = allRecords.length === 1 ? '1 registro' : `${allRecords.length} registros`;
+    recordCount.textContent = countText;
+  }
+
+  if (allRecords.length === 0) {
+    recordsList.innerHTML = '<li class="no-records">Sin records aún</li>';
+    return;
+  }
+
+  const topRecords = allRecords.slice(0, 5);
+  topRecords.forEach((rec, idx) => {
+    const li = document.createElement('li');
+    li.className = 'record-item';
+    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
+    li.innerHTML = `
+      <span class="rank">${medal} #${idx + 1}</span>
+      <span class="name">${rec.name}</span>
+      <span class="score">${rec.score.toLocaleString()}</span>
+    `;
+    recordsList.appendChild(li);
+  });
+}
+
 function endGame() {
   gameOver = true;
   cancelAnimationFrame(animId);
   overlayTitle.textContent = 'GAME OVER';
-  overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
+
+  const isTop = isTopScore(score);
+  let content = `Puntuación: ${score.toLocaleString()}\nLíneas: ${lines} | Combo: ${bestCombo}`;
+
+  if (isTop) {
+    content += '\n\n🏆 ¡Entraste en el Top 5!';
+  }
+
+  overlayScore.innerHTML = content.replace(/\n/g, '<br>');
+
+  const nameInputDiv = document.getElementById('name-input-div');
+  const nameInput = document.getElementById('name-input');
+  const nameSubmitBtn = document.getElementById('name-submit-btn');
+
+  // Siempre mostrar input de nombre
+  nameInputDiv.classList.remove('hidden');
+  nameInput.value = '';
+  nameInput.placeholder = isTop ? '¡Ingresa tu nombre!' : 'Tu nombre (opcional)';
+  nameInput.focus();
+
+  const submitName = () => {
+    const name = nameInput.value.trim() || 'Anonymous';
+    addRecord(name, score, lines, bestCombo);
+    displayRecords();
+    nameInputDiv.classList.add('hidden');
+  };
+
+  nameSubmitBtn.onclick = submitName;
+  nameInput.onkeydown = (e) => {
+    if (e.key === 'Enter') submitName();
+  };
+
   overlay.classList.remove('hidden');
 }
 
@@ -284,10 +387,13 @@ function init() {
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
+  bestCombo = 0;
+  maxLines = 0;
   next = randomPiece();
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  displayRecords();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
