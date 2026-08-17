@@ -8,10 +8,21 @@
 </head>
 <body>
   <div class="wrapper">
-    <button id="theme-toggle-btn" class="theme-toggle" type="button" aria-pressed="false" title="Cambiar tema">🌙 Dark</button>
     <h1 class="game-title">TETRIS</h1>
+
+    <div class="controls-bar">
+      <div class="skin-selector">
+        <label class="skin-label">Skins:</label>
+        <button class="skin-btn active" data-skin="retro" title="Tema Retro">Retro</button>
+        <button class="skin-btn" data-skin="neon" title="Tema Neon">Neon</button>
+        <button class="skin-btn" data-skin="pastel" title="Tema Pastel">Pastel</button>
+        <button class="skin-btn" data-skin="pixel" title="Tema Pixel Art">Pixel</button>
+      </div>
+      <button id="theme-toggle-btn" class="theme-toggle" type="button" aria-pressed="false" title="Cambiar tema">🌙 Dark</button>
+    </div>
     <div class="game-container">
       <canvas id="board" width="300" height="600"></canvas>
+      <div id="combo-popup" class="combo-popup hidden"></div>
 
       <aside class="panel">
         <div class="panel-section">
@@ -49,6 +60,18 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
+
+        <div id="name-input-div" class="name-input-div hidden">
+          <input id="name-input" type="text" placeholder="Tu nombre" maxlength="20" class="name-input">
+          <button id="name-submit-btn" class="name-submit-btn">Guardar</button>
+        </div>
+
+        <div id="records-container" class="records-container">
+          <h3 class="records-title">Top 5 Records</h3>
+          <ul id="records-list" class="records-list"></ul>
+          <button id="reset-records-btn" class="reset-records-btn" onclick="resetRecords()">Limpiar Records</button>
+        </div>
+
         <button id="restart-btn">Reiniciar</button>
       </div>
     </div>
